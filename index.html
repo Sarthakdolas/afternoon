@@ -1,0 +1,405 @@
+<!--
+7-Day Afternoon Productivity Tracker
+Single-file HTML you can run locally: open this file in your browser.
+Features:
+- 7-day template with checkboxes, coffee toggle, sleepiness & energy scores
+- Save/load from localStorage automatically
+- Edit entries, tick boxes, add notes
+- Export and import JSON/CSV
+- Print-friendly view
+
+Author: ChatGPT
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>7-Day Afternoon Productivity Tracker</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#60a5fa; --accent-2:#34d399;
+      --glass: rgba(255,255,255,0.03);
+      --success:#10b981; --danger:#fb7185;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Noto Sans Mono", monospace;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071025 0%, #071a2b 100%);font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#e6eef6}
+    .wrap{max-width:1000px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:0;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr 320px;gap:18px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(3,7,18,0.6)}
+    .day{border-radius:10px;padding:12px;margin-bottom:12px;background:var(--glass);}
+    label{display:block;font-size:13px;margin-bottom:6px}
+    .row{display:flex;gap:8px;align-items:center}
+    input[type=text], input[type=number], textarea, select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    textarea{min-height:56px}
+    .checkbox{display:flex;align-items:center;gap:8px}
+    .small{font-size:13px;color:var(--muted)}
+    .btn{display:inline-block;padding:8px 12px;border-radius:10px;border:0;background:var(--accent);color:#032048;font-weight:600;cursor:pointer}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    .btn-danger{background:var(--danger);color:white}
+    .stats{display:flex;flex-wrap:wrap;gap:8px}
+    .pill{background:rgba(255,255,255,0.03);padding:8px 10px;border-radius:999px;font-size:13px}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    .controls{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+    .muted{color:var(--muted)}
+    .toggle{display:inline-flex;align-items:center;gap:8px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid rgba(255,255,255,0.03);text-align:left}
+    .print-only{display:none}
+    @media print{body{background:white;color:black} .card{box-shadow:none;background:white} .no-print{display:none !important} .print-only{display:block}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div style="width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:700;color:#022;background:rgba(255,255,255,0.9)">7D</div>
+      <div>
+        <h1>7‑Day Afternoon Productivity Tracker</h1>
+        <p class="lead">Track post-lunch rituals, coffee, naps & sleepiness. Save locally and export your week.</p>
+      </div>
+    </header>
+
+    <div class="grid">
+      <main class="card">
+        <div class="controls no-print">
+          <button class="btn" id="newWeekBtn">Start / Reset 7‑Day Week</button>
+          <button class="btn btn-ghost" id="exportJson">Export JSON</button>
+          <button class="btn btn-ghost" id="exportCsv">Export CSV</button>
+          <label class="btn btn-ghost" style="padding:8px"><input id="importFile" type="file" accept="application/json,text/csv" style="display:none">Import</label>
+          <button class="btn btn-ghost" id="printBtn">Print</button>
+          <button class="btn btn-ghost" id="clearStorage">Clear Saved</button>
+        </div>
+
+        <div id="daysContainer"></div>
+
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+          <button class="btn" id="saveBtn">Save Now</button>
+          <button class="btn btn-ghost" id="autosaveToggle">Autosave: ON</button>
+          <div class="small muted">Last saved: <span id="lastSaved">never</span></div>
+        </div>
+
+        <hr style="border:none;border-top:1px dashed rgba(255,255,255,0.04);margin:16px 0">
+
+        <section>
+          <h3 style="margin:6px 0">Quick Overview (live)</h3>
+          <div class="stats" id="overviewStats"></div>
+        </section>
+
+      </main>
+
+      <aside class="card">
+        <h3 style="margin-top:0">Instructions — daily ritual</h3>
+        <ol class="small muted">
+          <li>Plan a balanced meal: <strong>protein + veg + low‑GI carb</strong>. Moderate portion.</li>
+          <li>Right after lunch: <strong>5–15 min brisk walk</strong> or dynamic movement. Hydrate.</li>
+          <li>Soft start 10–15 min (easy revision). Then deep block 45–60 min.</li>
+          <li>If sleepy: 10–20 min power nap or breathing reset. Coffee ok but avoid after 3:30‑4:00 pm.</li>
+        </ol>
+
+        <hr>
+        <h4>Weekly summary</h4>
+        <div id="weeklySummary" class="small muted">No data yet — save after entries.</div>
+
+        <hr>
+        <h4>Tips</h4>
+        <ul class="small muted">
+          <li>Use the coffee toggle to test with/without caffeine.</li>
+          <li>Rate sleepiness & energy honestly (1–10) — trends matter.</li>
+          <li>Print the week's summary to review with a coach or friend.</li>
+        </ul>
+      </aside>
+    </div>
+
+    <footer>
+      <div class="small muted">Local file — data stored in your browser's localStorage under key <code>afternoonTracker_v1</code>. Export to save externally.</div>
+    </footer>
+  </div>
+
+  <script>
+    // ====== Data model ======
+    const STORAGE_KEY = 'afternoonTracker_v1';
+    let autosave = true;
+
+    const defaultDay = (dIndex) => ({
+      dayIndex: dIndex,
+      date: '',
+      plannedMeal: {protein:false,veg:false,lowGi:false,moderatePortion:false},
+      waterReady:false,
+      willDrinkCoffee:false,
+      walk:false,
+      walkMinutes:0,
+      softStart:false,
+      softStartMinutes:0,
+      napTaken:false,
+      napMinutes:0,
+      breathingReset:false,
+      deepBlockStart:'',
+      deepBlockMinutes:0,
+      breaksCount:0,
+      hydrationDuring:true,
+      sleepiness:0,
+      energy:0,
+      hunger:0,
+      notes:''
+    });
+
+    let state = {days: Array.from({length:7}, (_,i)=>defaultDay(i+1)), createdAt: new Date().toISOString()};
+
+    // ====== Utilities ======
+    function $q(sel,root=document){return root.querySelector(sel)}
+    function $qa(sel,root=document){return Array.from(root.querySelectorAll(sel))}
+
+    function saveState(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      $q('#lastSaved').innerText = new Date().toLocaleString();
+    }
+
+    function loadState(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(raw){
+        try{ const parsed=JSON.parse(raw); if(parsed.days && parsed.days.length===7){ state=parsed; return true } }
+        catch(e){console.warn('load error',e)}
+      }
+      return false;
+    }
+
+    function resetWeek(){
+      state = {days: Array.from({length:7}, (_,i)=>defaultDay(i+1)), createdAt: new Date().toISOString()};
+      // fill dates by default today + offsets
+      const base = new Date();
+      for(let i=0;i<7;i++){ const d = new Date(base); d.setDate(base.getDate()+i); state.days[i].date = d.toLocaleDateString(); }
+      renderDays(); saveState(); updateOverview();
+    }
+
+    // ====== Rendering ======
+    function createCheckbox(name, checked){
+      return `<label class="checkbox"><input type="checkbox" name="${name}" ${checked? 'checked':''}/> <span class="small">${name}</span></label>`
+    }
+
+    function renderDays(){
+      const container = $q('#daysContainer'); container.innerHTML='';
+      state.days.forEach((d,i)=>{
+        const dayEl = document.createElement('div'); dayEl.className='day';
+        dayEl.dataset.index=i;
+        dayEl.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div>
+              <strong>Day ${i+1}</strong> <div class="small muted">${d.date || ''}</div>
+            </div>
+            <div class="small muted">Day index: ${i+1}</div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div>
+              <label>Planned meal</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <label class="checkbox"><input type="checkbox" data-path="plannedMeal.protein" ${d.plannedMeal.protein? 'checked':''}/> Protein</label>
+                <label class="checkbox"><input type="checkbox" data-path="plannedMeal.veg" ${d.plannedMeal.veg? 'checked':''}/> Veg</label>
+                <label class="checkbox"><input type="checkbox" data-path="plannedMeal.lowGi" ${d.plannedMeal.lowGi? 'checked':''}/> Low-GI carb</label>
+                <label class="checkbox"><input type="checkbox" data-path="plannedMeal.moderatePortion" ${d.plannedMeal.moderatePortion? 'checked':''}/> Moderate portion</label>
+              </div>
+
+              <div style="margin-top:8px">
+                <label class="small">Water bottle ready: <input type="checkbox" data-path="waterReady" ${d.waterReady? 'checked':''}/></label>
+              </div>
+
+              <div style="margin-top:8px">
+                <label class="small">Caffeine plan:</label>
+                <div style="display:flex;gap:8px">
+                  <label class="checkbox"><input type="radio" name="coffee${i}" data-path="willDrinkCoffee" value="yes" ${d.willDrinkCoffee? 'checked':''}/> Drink coffee</label>
+                  <label class="checkbox"><input type="radio" name="coffee${i}" data-path="willDrinkCoffee" value="no" ${!d.willDrinkCoffee? 'checked':''}/> No coffee</label>
+                </div>
+              </div>
+
+            </div>
+
+            <div>
+              <label class="small">After-lunch actions</label>
+              <div style="display:flex;gap:8px;flex-direction:column">
+                <div class="row"><label class="checkbox"><input type="checkbox" data-path="walk" ${d.walk? 'checked':''}/> Brisk walk</label> <input type="number" data-path="walkMinutes" min="0" placeholder="mins" value="${d.walkMinutes||''}" style="width:80px"/></div>
+                <div class="row"><label class="checkbox"><input type="checkbox" data-path="softStart" ${d.softStart? 'checked':''}/> Soft start</label> <input type="number" data-path="softStartMinutes" min="0" placeholder="mins" value="${d.softStartMinutes||''}" style="width:80px"/></div>
+                <div class="row"><label class="checkbox"><input type="checkbox" data-path="napTaken" ${d.napTaken? 'checked':''}/> Power nap</label> <input type="number" data-path="napMinutes" min="0" placeholder="mins" value="${d.napMinutes||''}" style="width:80px"/></div>
+                <div class="row"><label class="checkbox"><input type="checkbox" data-path="breathingReset" ${d.breathingReset? 'checked':''}/> Breathing reset</label></div>
+              </div>
+
+              <div style="margin-top:8px">
+                <label class="small">Deep block start (time): <input type="text" data-path="deepBlockStart" value="${d.deepBlockStart||''}" placeholder="e.g. 15:30"/></label>
+                <label class="small">Deep block minutes: <input type="number" data-path="deepBlockMinutes" min="0" value="${d.deepBlockMinutes||''}" style="width:100px"/></label>
+              </div>
+
+            </div>
+          </div>
+
+          <div style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div>
+              <label class="small">Break count: <input type="number" data-path="breaksCount" min="0" value="${d.breaksCount||''}" style="width:100px"/></label>
+            </div>
+            <div>
+              <label class="small">Hydration during blocks: <select data-path="hydrationDuring"><option value="true" ${d.hydrationDuring? 'selected':''}>Yes</option><option value="false" ${!d.hydrationDuring? 'selected':''}>No</option></select></label>
+            </div>
+          </div>
+
+          <div style="margin-top:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+            <div>
+              <label class="small">Sleepiness (1-10): <input type="number" data-path="sleepiness" min="1" max="10" value="${d.sleepiness||''}"/></label>
+            </div>
+            <div>
+              <label class="small">Energy (1-10): <input type="number" data-path="energy" min="1" max="10" value="${d.energy||''}"/></label>
+            </div>
+            <div>
+              <label class="small">Hunger (1-10): <input type="number" data-path="hunger" min="1" max="10" value="${d.hunger||''}"/></label>
+            </div>
+          </div>
+
+          <div style="margin-top:8px">
+            <label class="small">Notes</label>
+            <textarea data-path="notes">${escapeHtml(d.notes||'')}</textarea>
+          </div>
+
+          <div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end">
+            <button class="btn btn-ghost saveDay">Save Day</button>
+            <button class="btn btn-ghost" onclick="jumpToDay(${i})">Go</button>
+          </div>
+        `;
+        container.appendChild(dayEl);
+      });
+
+      // attach listeners
+      $qa('#daysContainer .day').forEach(dayEl=>{
+        dayEl.addEventListener('change', onDayChange);
+        dayEl.querySelectorAll('.saveDay').forEach(b=>b.addEventListener('click',()=>{saveSingleDay(parseInt(dayEl.dataset.index));}));
+      });
+    }
+
+    function escapeHtml(s){ return (s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }
+
+    function onDayChange(e){
+      if(!autosave) return;
+      // update model from DOM
+      const dayEl = e.currentTarget.closest('.day');
+      if(dayEl) saveDayFromDom(parseInt(dayEl.dataset.index));
+      updateOverview();
+    }
+
+    function saveDayFromDom(index){
+      const dayEl = $qa('#daysContainer .day')[index];
+      const d = state.days[index];
+      // checkboxes and inputs by data-path
+      $qa('[data-path]', dayEl).forEach(el=>{
+        const path = el.getAttribute('data-path');
+        if(!path) return;
+        if(el.type==='checkbox') setPath(d,path,el.checked);
+        else if(el.type==='radio') {
+          // radios: name used; interpret value yes/no
+          if(el.checked){ setPath(d,path, el.value==='yes'); }
+        }
+        else if(el.tagName==='SELECT') setPath(d,path, el.value==='true');
+        else if(el.type==='number') setPath(d,path, el.value ? Number(el.value) : 0);
+        else setPath(d,path, el.value);
+      });
+      // notes already handled by data-path above
+      saveState();
+      updateOverview();
+    }
+
+    function saveSingleDay(index){ saveDayFromDom(index); alert('Day saved'); }
+
+    function setPath(obj, path, value){
+      const parts = path.split('.'); let cur = obj;
+      for(let i=0;i<parts.length-1;i++){ cur = cur[parts[i]]; if(cur===undefined) return; }
+      cur[parts[parts.length-1]] = value;
+    }
+
+    function updateOverview(){
+      const out = $q('#overviewStats'); out.innerHTML='';
+      const totalWalks = state.days.filter(d=>d.walk).length;
+      const totalNaps = state.days.filter(d=>d.napTaken).length;
+      const avgSleep = average(state.days.map(d=>d.sleepiness||0)).toFixed(1);
+      const avgEnergy = average(state.days.map(d=>d.energy||0)).toFixed(1);
+      const coffeeDays = state.days.filter(d=>d.willDrinkCoffee).length;
+      out.innerHTML = `
+        <div class="pill">Walks: ${totalWalks}/7</div>
+        <div class="pill">Power naps: ${totalNaps}/7</div>
+        <div class="pill">Coffee days: ${coffeeDays}/7</div>
+        <div class="pill">Avg sleepiness: ${avgSleep}</div>
+        <div class="pill">Avg energy: ${avgEnergy}</div>
+      `;
+
+      // weekly summary
+      const summary = $q('#weeklySummary');
+      summary.innerHTML = `Avg sleepiness ${avgSleep} — Avg energy ${avgEnergy} — Walks ${totalWalks}/7 — Naps ${totalNaps}/7 — Coffee ${coffeeDays}/7`;
+    }
+
+    function average(arr){ const vals = arr.filter(v=>v>0); if(vals.length===0) return 0; return vals.reduce((a,b)=>a+b,0)/vals.length; }
+
+    // ====== Export/Import ======
+    function exportJson(){ const data = JSON.stringify(state, null, 2); download('afternoon_tracker_week.json', data, 'application/json'); }
+    function exportCsv(){
+      const hdr = ["dayIndex","date","walk","walkMinutes","napTaken","napMinutes","willDrinkCoffee","sleepiness","energy","hunger","notes"];
+      const rows = [hdr.join(',')];
+      state.days.forEach(d=>{
+        const vals = hdr.map(h => '"'+ (String(getCsvValue(d,h)) || '').replace(/"/g,'""') + '"');
+        rows.push(vals.join(','));
+      });
+      download('afternoon_tracker_week.csv', rows.join('\n'), 'text/csv');
+    }
+    function getCsvValue(d,key){ if(key in d) return d[key]; // top level
+      // map known keys
+      switch(key){
+        case 'willDrinkCoffee': return d.willDrinkCoffee;
+        case 'walk': return d.walk; case 'walkMinutes': return d.walkMinutes;
+        case 'napTaken': return d.napTaken; case 'napMinutes': return d.napMinutes;
+        case 'sleepiness': return d.sleepiness; case 'energy': return d.energy; case 'hunger': return d.hunger;
+        default: return '';
+      }
+    }
+
+    function download(filename, content, mime){ const blob = new Blob([content], {type:mime}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=filename; a.click(); URL.revokeObjectURL(url); }
+
+    function importFile(file){
+      const reader = new FileReader();
+      reader.onload = e=>{
+        try{
+          const text = e.target.result;
+          if(file.name.endsWith('.json')){
+            const parsed = JSON.parse(text);
+            if(parsed.days && parsed.days.length===7){ state=parsed; renderDays(); saveState(); updateOverview(); alert('Imported JSON'); }
+            else alert('JSON format not recognized (expecting days array length 7).');
+          } else if(file.name.endsWith('.csv')){
+            alert('CSV import not implemented in this version. Use JSON export to reimport.');
+          } else alert('Unsupported file type. Use exported JSON.');
+        }catch(err){ alert('Import failed: '+err.message); }
+      }
+      reader.readAsText(file);
+    }
+
+    // ====== init & events ======
+    document.addEventListener('DOMContentLoaded', ()=>{
+      const ok = loadState();
+      if(!ok) resetWeek(); else { renderDays(); updateOverview(); }
+
+      $q('#newWeekBtn').addEventListener('click', ()=>{ if(confirm('Start a fresh 7-day week? This will reset current data.')) resetWeek(); });
+      $q('#saveBtn').addEventListener('click', ()=>{ saveAllFromDom(); saveState(); alert('Saved'); });
+      $q('#autosaveToggle').addEventListener('click', ()=>{ autosave=!autosave; $q('#autosaveToggle').innerText = 'Autosave: ' + (autosave? 'ON':'OFF'); });
+      $q('#exportJson').addEventListener('click', exportJson);
+      $q('#exportCsv').addEventListener('click', exportCsv);
+      $q('#clearStorage').addEventListener('click', ()=>{ if(confirm('Clear saved tracker data?')){ localStorage.removeItem(STORAGE_KEY); resetWeek(); } });
+      $q('#printBtn').addEventListener('click', ()=>{ window.print(); });
+      $q('#importFile').addEventListener('change', (ev)=>{ const f=ev.target.files[0]; if(f) importFile(f); });
+      // wire file input label to click
+      $qa('label[for=importFile]').forEach(l=>l.addEventListener('click', ()=>$q('#importFile').click()));
+
+      $q('#importFile').addEventListener('click', (ev)=>ev.stopPropagation());
+    });
+
+    function saveAllFromDom(){ $qa('#daysContainer .day').forEach((el,idx)=>saveDayFromDom(idx)); }
+
+    function jumpToDay(i){ const el = $qa('#daysContainer .day')[i]; if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.style.outline='2px solid rgba(96,165,250,0.2)'; setTimeout(()=>el.style.outline='none',1200); } }
+
+  </script>
+</body>
+</html>
